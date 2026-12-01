@@ -99,6 +99,29 @@ python src/predict.py --pair easy --evaluate
   ("no crossover" if LR never overtakes NB or is ahead from the smallest *m*). We also report the first
   *m* where LR is ahead.
 
+## Results
+
+![Learning curves: hyperparameters tuned per subsample](figures/learning_curves.png)
+
+Test error as mean ± standard error (shaded bands) over 10 subsamples per *m*. The fixed-hyperparameter
+version is [`figures/learning_curves_fixed_hp.png`](figures/learning_curves_fixed_hp.png).
+
+| Task | Hyperparameters | Crossover m\* | First *m* where LR is ahead |
+|---|---|---|---|
+| Easy: hockey vs. space | tuned per subsample | 256 | 8 |
+| Easy: hockey vs. space | fixed (α = 1, C_LR = 10, C_SVM = 1) | 256 | 8 |
+| Hard: IBM PC vs. Mac hardware | tuned per subsample | 128 | 8 |
+| Hard: IBM PC vs. Mac hardware | fixed (α = 1, C_LR = 10, C_SVM = 1) | no crossover (LR ahead from *m* = 8) | 8 |
+
+**Fixed vs. tuned:** tuning α and C on each subsample instead of fixing them does not change the conclusion:
+under both settings LR wins at least 9 of 10 seeds (Wilcoxon p ≤ 0.008) at *m* = 512 on the easy pair and at
+*m* = 128–512 on the hard pair, no *m* ≤ 64 shows a significant NB–LR difference (p > 0.05), and the one
+crossover that differs between settings (hard pair: none when fixed, 128 when tuned) comes from NB's 0.003 lead
+at *m* = 64, well inside the standard error.
+
+m\* uses the mean error only; the per-*m* win counts and Wilcoxon p-values in `models/results.json` (and in the
+notebook output) show which differences are significant.
+
 ## Reference
 
 Ng, A. Y., & Jordan, M. I. (2002). On discriminative vs. generative classifiers: A comparison of logistic
