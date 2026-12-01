@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Does Naive Bayes Still Win Early? | ECS 171 demo</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header>
+  <div>
+    <h1>Does Naive Bayes Still Win Early?</h1>
+    <p class="sub">Generative vs. discriminative classifiers on 20 Newsgroups. An extension of Ng &amp; Jordan (2002). ECS 171.</p>
+  </div>
+  <div class="legend">
+    <span><i class="dot mnb"></i>Multinomial NB <small>(generative)</small></span>
+    <span><i class="dot lr"></i>Logistic Regression <small>(discriminative)</small></span>
+  </div>
+</header>
+
+<main>
+  <!-- 1. Controls -->
+  <section class="card controls">
+    <div class="ctl">
+      <label>1. Task</label>
+      <div class="seg" id="pairSeg"></div>
+      <div class="hint" id="pairInfo"></div>
+    </div>
+    <div class="ctl grow">
+      <label>2. Training documents the models saw: <b id="mLabel"></b></label>
+      <input type="range" id="mSlider" min="0" step="1">
+      <div class="ticks" id="mTicks"></div>
+    </div>
+  </section>
+
+  <div class="grid">
+    <!-- 2. Input -->
+    <section class="card">
+      <label>3. Input post</label>
+      <textarea id="text" placeholder="Paste or type a newsgroup-style post, or load a held-out test post…"></textarea>
+      <div class="row">
+        <button id="randomBtn" class="secondary">Random test post</button>
+        <button id="showcaseBtn" class="secondary" title="A held-out post where NB is right and LR is wrong at small m, and both are right with all the data">Showcase post</button>
+        <button id="classifyBtn">Classify</button>
+        <span id="truth" class="truth"></span>
+      </div>
+      <div class="row examples" id="examples"></div>
+    </section>
+
+    <!-- 3. Output -->
+    <section class="card">
+      <label>4. Model output</label>
+      <div id="results" class="results empty">Results appear here. Moving the slider re-runs the models trained on that many documents.</div>
+    </section>
+  </div>
+
+  <!-- 4. Learning curve + live evaluation -->
+  <section class="card">
+    <div class="row space">
+      <label>5. Learning curve: test error vs. training size (mean over 10 stratified subsamples)</label>
+      <button id="evalBtn" class="secondary">Evaluate these models on the full test set</button>
+    </div>
+    <div class="chartwrap"><svg id="chart" viewBox="0 0 900 320" preserveAspectRatio="xMidYMid meet"></svg></div>
+    <div id="evalOut" class="evalout"></div>
+  </section>
+</main>
+
+<footer>Models are trained in <code>notebooks/train_and_export.ipynb</code> and served locally with Flask. Hyperparameters chosen by 5-fold CV on training data only.</footer>
+
+<script>
+const CONFIG = {{ config | tojson }};
+const NAMES = {{ model_names | tojson }};
+const EXAMPLES = {
+  easy: ["The goalie made 40 saves and the Bruins won in overtime.",
+         "NASA plans to launch the probe into orbit around Jupiter next year."],
+  hard: ["My Powerbook won't boot after I added more RAM. Is it the SIMM?",
+         "Installed a new IDE drive but the BIOS on my 486 doesn't detect it."]
+};
+const COLORS = {mnb: "var(--mnb)", lr: "var(--lr)", svm: "var(--svm)"};
+const state = {pair: "easy", mIdx: 0, truth: null};
+const $ = id => document.getElementById(id);
+const pct = x => (100 * x).toFixed(1) + "%";
+const esc = s => s.replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const cfg = () => CONFIG[state.pair];
+const curM = () => cfg().sizes[state.mIdx];
+
+// ---------- controls
+function buildPairSeg() {
+  $("pairSeg").innerHTML = Object.entries(CONFIG).map(([k, v]) =>
+    `<button data-pair="${k}" class="${k === state.pair ? "on" : ""}">${esc(v.label)}</button>`).join("");
+  $("pairSeg").querySelectorAll("button").forEach(b => b.onclick = () => setPair(b.dataset.pair));
+}
+function setPair(pair) {
+  state.pair = pair; state.truth = null; $("truth").textContent = "";
+  const c = cfg();
+  $("pairInfo").textContent = `${c.n_train} training / ${c.n_test} test docs · vocabulary p = ${c.p.toLocaleString()} words`;
+  $("showcaseBtn").style.display = c.n_showcase ? "" : "none";
+  $("showcaseBtn").textContent = `Showcase post (NB wins at m = ${c.showcase_m})`;
+  $("mSlider").max = c.sizes.length - 1;
+  state.mIdx = Math.min(state.mIdx, c.sizes.length - 1);
+  $("mSlider").value = state.mIdx;
+  $("mTicks").innerHTML = c.sizes.map((s, i) => `<span data-i="${i}">${i === c.sizes.length - 1 ? s + " (all)" : s}</span>`).join("");
+  $("mTicks").querySelectorAll("span").forEach(s => s.onclick = () => { $("mSlider").value = s.dataset.i; onSlide(); });
+  $("examples").innerHTML = "Try: " + EXAMPLES[pair].map(e => `<button class="chip">${esc(e)}</button>`).join("");
+  $("examples").querySelectorAll(".chip").forEach(b => b.onclick = () => { $("text").value = b.textContent; state.truth = null; $("truth").textContent = ""; classify(); });
+  buildPairSeg(); onSlide();
+}
+function onSlide() {
+  state.mIdx = +$("mSlider").value;
+  const m = curM();
+  $("mLabel").textContent = `m = ${m}` + (state.mIdx === cfg().sizes.length - 1 ? " (full training set)" : "");
+  $("mTicks").querySelectorAll("span").forEach((s, i) => s.classList.toggle("on", i === state.mIdx));
+  $("evalOut").innerHTML = "";
+  drawChart();
+  if ($("text").value.trim()) classify();
+}
+
+// ---------- API calls
+async function classify() {
+  const text = $("text").value.trim();
+  if (!text) return;
+  const r = await fetch("/api/predict", {method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({pair: state.pair, m: curM(), text})});
+  const d = await r.json();
+  if (!r.ok) { $("results").innerHTML = `<div class="err">${esc(d.error)}</div>`; return; }
+  renderResults(d);
+}
+async function randomPost(showcase = false) {
+  const d = await (await fetch(`/api/random?pair=${state.pair}${showcase ? "&showcase=1" : ""}`)).json();
+  $("text").value = d.text; state.truth = d.label;
+  $("truth").innerHTML = `True label: <b>${esc(d.label)}</b> (held-out test post #${d.index})`;
+  classify();
+}
+async function evaluateAll() {
+  $("evalOut").textContent = "Scoring every test post…";
+  const d = await (await fetch(`/api/evaluate?pair=${state.pair}&m=${curM()}`)).json();
+  const n = Object.values(d.results)[0].n;
+  $("evalOut").innerHTML = `<b>Live accuracy on all ${n} held-out test posts, models trained on m = ${d.m}:</b> ` +
+    Object.entries(d.results).map(([k, v]) => `<span class="pill ${k}">${NAMES[k]}: ${pct(v.accuracy)}</span>`).join(" ");
+}
+
+// ---------- results
+function renderResults(d) {
+  const classes = cfg().classes;
+  const card = (k) => {
+    const r = d[k];
+    const correct = state.truth ? (r.pred === state.truth ? '<span class="ok">✓ correct</span>' : '<span class="bad">✗ wrong</span>') : "";
+    const bars = classes.map(c => `
+      <div class="barrow"><span>${esc(c)}</span>
+        <div class="bar"><div class="fill ${k}" style="width:${(100 * r.probs[c]).toFixed(1)}%"></div></div>
+        <b>${pct(r.probs[c])}</b></div>`).join("");
+    const words = classes.map(c => {
+      const w = r.words[c];
+      return `<div class="words"><small>pushes toward ${esc(c)}:</small> ${w.length ? w.map(([t]) => `<code>${esc(t)}</code>`).join(" ") : "<em>none</em>"}</div>`;
+    }).join("");
+    return `<div class="mcard ${k}"><div class="mhead"><span class="mname">${NAMES[k]}</span>
+      <span class="pred">→ ${esc(r.pred)}</span> ${correct}</div>${bars}${words}</div>`;
+  };
+  const svm = d.svm;
+  const svmOk = state.truth ? (svm.pred === state.truth ? '<span class="ok">✓</span>' : '<span class="bad">✗</span>') : "";
+  $("results").classList.remove("empty");
+  $("results").innerHTML = card("mnb") + card("lr") +
+    `<div class="svmline">Third model, ${NAMES.svm}: → <b>${esc(svm.pred)}</b> (margin ${Math.abs(svm.margin).toFixed(2)}) ${svmOk}</div>` +
+    (d.n_known_words === 0 ? '<div class="err">None of these words are in the training vocabulary, so the models fall back on class priors.</div>' : "");
+}
+
+// ---------- learning-curve chart (plain SVG, works offline)
+function drawChart() {
+  const c = cfg(), svg = $("chart");
+  const W = 900, H = 320, L = 60, R = 20, T = 15, B = 45;
+  const ms = c.curves.mnb.m;
+  let ymax = 0;
+  for (const k in c.curves) c.curves[k].err_mean.forEach((e, i) => ymax = Math.max(ymax, e + c.curves[k].err_std[i]));
+  ymax = Math.ceil(ymax * 20) / 20;
+  const lx0 = Math.log10(ms[0]), lx1 = Math.log10(ms[ms.length - 1]);
+  const x = m => L + (Math.log10(m) - lx0) / (lx1 - lx0) * (W - L - R);
+  const y = e => T + (1 - e / ymax) * (H - T - B);
+  let s = "";
+  for (let g = 0; g <= ymax + 1e-9; g += 0.05) s += `<line x1="${L}" x2="${W - R}" y1="${y(g)}" y2="${y(g)}" class="grid"/><text x="${L - 8}" y="${y(g) + 4}" class="tick" text-anchor="end">${g.toFixed(2)}</text>`;
+  ms.forEach(m => s += `<text x="${x(m)}" y="${H - B + 18}" class="tick" text-anchor="middle">${m}</text>`);
+  s += `<text x="${(W + L) / 2}" y="${H - 6}" class="axis" text-anchor="middle">training documents m (log scale)</text>`;
+  s += `<text x="16" y="${(H - B) / 2}" class="axis" text-anchor="middle" transform="rotate(-90 16 ${(H - B) / 2})">test error</text>`;
+  if (c.crossover) {
+    const cx = x(c.crossover), right = cx > W - 260;  // flip the label left when it would run off the chart
+    s += `<line x1="${cx}" x2="${cx}" y1="${T}" y2="${H - B}" class="cross"/>` +
+         `<text x="${right ? cx - 6 : cx + 6}" y="${T + 34}" class="tick" text-anchor="${right ? "end" : "start"}">LR stays ahead from m* ≈ ${c.crossover}</text>`;
+  }
+  for (const k of ["svm", "mnb", "lr"]) {
+    const cv = c.curves[k];
+    const up = cv.m.map((m, i) => `${x(m)},${y(cv.err_mean[i] + cv.err_std[i])}`);
+    const dn = cv.m.map((m, i) => `${x(m)},${y(Math.max(0, cv.err_mean[i] - cv.err_std[i]))}`).reverse();
+    if (k !== "svm") s += `<polygon points="${up.concat(dn).join(" ")}" fill="${COLORS[k]}" opacity="0.12"/>`;
+    s += `<polyline points="${cv.m.map((m, i) => `${x(m)},${y(cv.err_mean[i])}`).join(" ")}" fill="none" stroke="${COLORS[k]}" stroke-width="${k === "svm" ? 1.5 : 2.5}" ${k === "svm" ? 'stroke-dasharray="5 4"' : ""}/>`;
+    cv.m.forEach((m, i) => s += `<circle cx="${x(m)}" cy="${y(cv.err_mean[i])}" r="${k === "svm" ? 2.5 : 4}" fill="${COLORS[k]}"><title>${NAMES[k]} m=${m}: error ${cv.err_mean[i].toFixed(3)} ± ${cv.err_std[i].toFixed(3)}</title></circle>`);
+  }
+  const m = curM(), i = state.mIdx;
+  s += `<line x1="${x(m)}" x2="${x(m)}" y1="${T}" y2="${H - B}" class="now"/>`;
+  s += `<text x="${Math.min(x(m) + 6, W - 190)}" y="${H - B - 8}" class="nowlbl">NB ${pct(c.curves.mnb.err_mean[i])} · LR ${pct(c.curves.lr.err_mean[i])} error</text>`;
+  s += `<g transform="translate(${W - R - 150},${T + 6})"><line x1="0" x2="18" y1="0" y2="0" stroke="${COLORS.svm}" stroke-dasharray="5 4"/><text x="24" y="4" class="tick">${NAMES.svm} (3rd model)</text></g>`;
+  svg.innerHTML = s;
+}
+
+$("mSlider").oninput = onSlide;
+$("randomBtn").onclick = () => randomPost(false);
+$("showcaseBtn").onclick = () => randomPost(true);
+$("classifyBtn").onclick = () => { classify(); };
+$("evalBtn").onclick = evaluateAll;
+$("text").addEventListener("input", () => { state.truth = null; $("truth").textContent = ""; });
+setPair("easy");
+</script>
+</body>
+</html>
