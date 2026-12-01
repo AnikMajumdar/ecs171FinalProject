@@ -11,6 +11,8 @@ Setup follows the mid-quarter report:
   * a linear SVM on TF-IDF as a third (discriminative, non-probabilistic) comparison model
   * the vocabulary is fit on the pair's full *unlabeled* training text, so p is fixed
     across training sizes m (no labels are used to build it, and the test set is never used)
+  * hyperparameters are tuned per (m, seed) subsample by stratified CV on that subsample's
+    training data only; a fixed setting (FIXED_HP) is kept as a robustness comparison
 """
 from __future__ import annotations
 
@@ -22,6 +24,7 @@ from sklearn.metrics import f1_score
 from sklearn.model_selection import GridSearchCV, StratifiedKFold, train_test_split
 from sklearn.naive_bayes import MultinomialNB
 from sklearn.svm import LinearSVC
+from scipy.stats import wilcoxon
 
 PAIRS = {
     "easy": {
@@ -41,6 +44,8 @@ TRAIN_SIZES = [8, 16, 32, 64, 128, 256, 512, None]
 N_REPEATS = 10
 VEC_KW = dict(lowercase=True, stop_words="english", min_df=2)
 REMOVE = ("headers", "footers", "quotes")
+# Fixed hyperparameters from the mid-quarter report; used for the robustness comparison.
+FIXED_HP = dict(alpha=1.0, C_lr=10.0, C_svm=1.0)
 
 
 # ----------------------------------------------------------------------------- data
@@ -82,8 +87,10 @@ USES = {"mnb": "count", "lr": "tfidf", "svm": "tfidf"}  # which features each mo
 
 
 def tune(Xc, Xt, y, seed=0):
-    """5-fold stratified CV on the training set only. Returns best hyperparameters + CV scores."""
-    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=seed)
+    """Stratified CV on the given training data only (never the test set). Returns best hyperparameters
+    and CV scores. Uses up to 5 folds, capped at the smallest class count so small subsamples work."""
+    n_splits = min(5, int(np.bincount(y).min()))
+    cv = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=seed)
     grids = {
         "mnb": (MultinomialNB(), {"alpha": [0.01, 0.03, 0.1, 0.3, 1.0]}, Xc),
         "lr": (LogisticRegression(max_iter=2000, solver="liblinear"), {"C": [0.1, 1, 10, 100]}, Xt),
@@ -105,39 +112,69 @@ def subsample(y, m, seed):
     return sub
 
 
-def learning_curves(Xc, Xt, y, Xc_te, Xt_te, y_te, hp, sizes=TRAIN_SIZES, repeats=N_REPEATS):
-    """Mean/std test error and macro-F1 for each model at each training size m.
+def learning_curves(Xc, Xt, y, Xc_te, Xt_te, y_te, tuned=True, sizes=TRAIN_SIZES, repeats=N_REPEATS):
+    """Test error and macro-F1 for every (m, seed) run and model.
 
-    All models get the *same* subsample at each (m, seed), as planned in the report.
+    tuned=True: hyperparameters are chosen by CV on that subsample's training data only.
+    tuned=False: every run uses FIXED_HP.
+    All models get the same subsample at each (m, seed), so comparisons are paired.
+    Returns one record per run: {"m", "seed", "hp", "err", "f1"}.
     """
-    out = {k: {"m": [], "err_mean": [], "err_std": [], "f1_mean": []} for k in MODEL_NAMES}
+    runs = []
     for m in sizes:
         reps = 1 if (m is None or m >= len(y)) else repeats
-        errs = {k: [] for k in MODEL_NAMES}
-        f1s = {k: [] for k in MODEL_NAMES}
         for seed in range(reps):
             idx = subsample(y, m, seed)
+            hp = best_hp(tune(Xc[idx], Xt[idx], y[idx], seed)) if tuned else dict(FIXED_HP)
+            rec = {"m": int(len(idx)), "seed": seed, "hp": hp, "err": {}, "f1": {}}
             for k, clf in make_models(**hp).items():
                 Xtr, Xte = (Xc, Xc_te) if USES[k] == "count" else (Xt, Xt_te)
                 clf.fit(Xtr[idx], y[idx])
                 pred = clf.predict(Xte)
-                errs[k].append(float(np.mean(pred != y_te)))
-                f1s[k].append(float(f1_score(y_te, pred, average="macro")))
+                rec["err"][k] = float(np.mean(pred != y_te))
+                rec["f1"][k] = float(f1_score(y_te, pred, average="macro"))
+            runs.append(rec)
+    return runs
+
+
+def summarize(runs, a="mnb", b="lr"):
+    """Per training size: mean / SD / SE of each model's test error, paired LR-vs-NB win count,
+    and the Wilcoxon signed-rank p-value over seeds. Returns curves in the app's format plus a table."""
+    by_m = {}
+    for r in runs:
+        by_m.setdefault(r["m"], []).append(r)
+    ms = list(by_m)
+    curves = {k: {"m": ms, "err_mean": [], "err_std": [], "err_se": [], "f1_mean": []} for k in MODEL_NAMES}
+    table = []
+    for m in ms:
+        rs = by_m[m]
         for k in MODEL_NAMES:
-            out[k]["m"].append(int(len(y) if m is None else min(m, len(y))))
-            out[k]["err_mean"].append(float(np.mean(errs[k])))
-            out[k]["err_std"].append(float(np.std(errs[k])))
-            out[k]["f1_mean"].append(float(np.mean(f1s[k])))
-    return out
+            e = np.array([r["err"][k] for r in rs])
+            sd = float(e.std(ddof=1)) if len(e) > 1 else 0.0
+            curves[k]["err_mean"].append(float(e.mean()))
+            curves[k]["err_std"].append(sd)
+            curves[k]["err_se"].append(sd / np.sqrt(len(e)))
+            curves[k]["f1_mean"].append(float(np.mean([r["f1"][k] for r in rs])))
+        ea = np.array([r["err"][a] for r in rs])
+        eb = np.array([r["err"][b] for r in rs])
+        diff = eb - ea
+        # Wilcoxon needs at least one non-zero paired difference; otherwise report None.
+        p = float(wilcoxon(ea, eb).pvalue) if (len(rs) > 1 and np.any(diff != 0)) else None
+        table.append({"m": m, "n_seeds": len(rs), "lr_wins": int(np.sum(diff < 0)), "p_wilcoxon": p})
+    return {"curves": curves, "table": table, **crossover_info(curves, a, b)}
 
 
-def crossover(curves, a="mnb", b="lr"):
-    """Smallest m after which model b's mean error stays below model a's. None if never."""
+def crossover_info(curves, a="mnb", b="lr"):
+    """crossover: smallest m after which LR's mean error stays below NB's (None if LR never
+    overtakes NB, or if LR is already ahead at the smallest m). first_lr_ahead: first m where LR is ahead."""
     ms, ea, eb = curves[a]["m"], curves[a]["err_mean"], curves[b]["err_mean"]
-    for i in range(len(ms)):
-        if all(eb[j] < ea[j] for j in range(i, len(ms))):
-            return ms[i]  # ms[0] here means b was already ahead at the smallest m tried
-    return None
+    ahead = [eb[i] < ea[i] for i in range(len(ms))]
+    first = next((ms[i] for i in range(len(ms)) if ahead[i]), None)
+    i = len(ms)
+    while i > 0 and ahead[i - 1]:
+        i -= 1  # i = start of the trailing run of LR-ahead points
+    cx = ms[i] if 0 < i < len(ms) else None
+    return {"crossover": cx, "first_lr_ahead": first}
 
 
 def best_hp(tuned):
