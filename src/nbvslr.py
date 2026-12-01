@@ -78,7 +78,7 @@ def make_models(alpha=1.0, C_lr=10.0, C_svm=1.0):
     return {
         "mnb": MultinomialNB(alpha=alpha),
         "lr": LogisticRegression(C=C_lr, max_iter=2000, solver="liblinear"),  # L2 penalty is the default
-        "svm": LinearSVC(C=C_svm, max_iter=5000),
+        "svm": LinearSVC(C=C_svm, max_iter=5000, random_state=0),
     }
 
 
@@ -94,7 +94,7 @@ def tune(Xc, Xt, y, seed=0):
     grids = {
         "mnb": (MultinomialNB(), {"alpha": [0.01, 0.03, 0.1, 0.3, 1.0]}, Xc),
         "lr": (LogisticRegression(max_iter=2000, solver="liblinear"), {"C": [0.1, 1, 10, 100]}, Xt),
-        "svm": (LinearSVC(max_iter=5000), {"C": [0.01, 0.1, 1, 10]}, Xt),
+        "svm": (LinearSVC(max_iter=5000, random_state=0), {"C": [0.01, 0.1, 1, 10]}, Xt),
     }
     best = {}
     for key, (est, grid, X) in grids.items():
