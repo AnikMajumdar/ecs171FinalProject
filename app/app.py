@@ -2,7 +2,7 @@
 
 Run from the repo root:
     python app/app.py
-then open http://127.0.0.1:5000
+then open http://127.0.0.1:5001  (not 5000: macOS AirPlay Receiver occupies it and answers 403)
 
 Requires models/demo_bundle.joblib, produced by notebooks/train_and_export.ipynb.
 """
@@ -100,4 +100,4 @@ def bad_request(e):
 
 
 if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=5000, debug=False)
+    app.run(host="127.0.0.1", port=5001, debug=False)

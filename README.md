@@ -53,7 +53,7 @@ pip install -r requirements.txt
 ```bash
 python app/app.py
 ```
-Then open **http://127.0.0.1:5000**.
+Then open **http://127.0.0.1:5001**.
 
 The page lets you:
 1. Pick a task: **easy** (rec.sport.hockey vs. sci.space) or **hard** (comp.sys.ibm.pc.hardware vs. comp.sys.mac.hardware).
