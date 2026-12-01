@@ -25,7 +25,7 @@ as a third comparison model.
 │   ├── templates/index.html     # demo page (input → model → output)
 │   └── static/style.css
 ├── models/                      # demo_bundle.joblib + results.json (created by the notebook)
-├── figures/                     # learning_curves.png (created by the notebook)
+├── figures/                     # learning_curves.png, learning_curves_fixed_hp.png (created by the notebook)
 └── requirements.txt
 ```
 
@@ -34,19 +34,26 @@ as a third comparison model.
 ```bash
 git clone https://github.com/AnikMajumdar/ecs171FinalProject.git
 cd ecs171FinalProject
-python -m venv .venv
+python3 -m venv .venv              # Windows: python -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
+Tested with Python 3.9.6. The package versions are pinned so the trained models in `models/` load exactly as saved.
+
 ## Reproduce the results
 
-1. Open `notebooks/train_and_export.ipynb` in Jupyter or VS Code and run all cells (about 1–3 minutes).
+1. Open `notebooks/train_and_export.ipynb` in Jupyter (`jupyter notebook`) or VS Code, select the `.venv`
+   interpreter as the kernel, and run all cells (about 1–3 minutes).
    The first run downloads 20 Newsgroups (~14 MB) through scikit-learn.
 2. The notebook writes:
    * `models/demo_bundle.joblib`: the trained models for every task and training size
-   * `models/results.json`: tuned hyperparameters, learning curves, crossover points
-   * `figures/learning_curves.png`: the learning-curve figure
+   * `models/results.json`: per-seed errors, chosen hyperparameters, learning curves, win counts,
+     Wilcoxon p-values and crossover points, for both the tuned and the fixed-hyperparameter setting
+   * `figures/learning_curves.png` (hyperparameters tuned per subsample) and
+     `figures/learning_curves_fixed_hp.png` (fixed hyperparameters)
+
+The trained models are committed, so you can skip the notebook and go straight to the demo.
 
 ## Run the live demo
 
@@ -79,11 +86,18 @@ python src/predict.py --pair easy --evaluate
 * **Features:** lowercase, English stop words removed, `min_df = 2`. Bag-of-words counts for multinomial NB,
   TF-IDF for logistic regression and the SVM. The vocabulary is built from the unlabeled training text,
   so p stays fixed while *m* varies.
-* **Tuning:** 5-fold stratified CV on the training set for NB α ∈ {0.01, 0.03, 0.1, 0.3, 1},
-  LR C ∈ {0.1, 1, 10, 100}, SVM C ∈ {0.01, 0.1, 1, 10}.
+* **Tuning:** for every (*m*, seed) subsample, stratified CV on that subsample alone
+  (`n_splits = min(5, smallest class count)`) picks NB α ∈ {0.01, 0.03, 0.1, 0.3, 1},
+  LR C ∈ {0.1, 1, 10, 100} and SVM C ∈ {0.01, 0.1, 1, 10}. The test set is never used for tuning.
+  As a robustness check, the curves are repeated with fixed α = 1, C_LR = 10, C_SVM = 1
+  (the settings from our mid-quarter report).
 * **Learning curves:** *m* ∈ {8, 16, 32, 64, 128, 256, 512, all}, 10 stratified subsamples per *m*
-  (all models get the same subsample), mean ± std test error and macro-F1.
-* **Crossover m\*:** the smallest *m* after which LR's mean error stays below NB's for every larger *m*.
+  (a single run at *m* = all; all models get the same subsamples), mean ± standard error of the test error
+  and macro-F1. NB and LR are compared as pairs: the number of seeds where LR's error is lower and a
+  Wilcoxon signed-rank p-value per *m*.
+* **Crossover m\*:** the smallest *m* after which LR's mean error stays below NB's for every larger *m*
+  ("no crossover" if LR never overtakes NB or is ahead from the smallest *m*). We also report the first
+  *m* where LR is ahead.
 
 ## Reference
 
