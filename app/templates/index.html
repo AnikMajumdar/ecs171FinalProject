@@ -58,7 +58,7 @@
   <!-- 4. Learning curve + live evaluation -->
   <section class="card">
     <div class="row space">
-      <label>5. Learning curve: test error vs. training size (mean over 10 stratified subsamples)</label>
+      <label>5. Learning curve: test error vs. training size (mean over 10 stratified subsamples; shaded band = ±1 SD over 10 subsamples)</label>
       <button id="evalBtn" class="secondary">Evaluate these models on the full test set</button>
     </div>
     <div class="chartwrap"><svg id="chart" viewBox="0 0 900 320" preserveAspectRatio="xMidYMid meet"></svg></div>
@@ -66,7 +66,7 @@
   </section>
 </main>
 
-<footer>Models are trained in <code>notebooks/train_and_export.ipynb</code> and served locally with Flask. Hyperparameters chosen by 5-fold CV on training data only.</footer>
+<footer>Models are trained in <code>notebooks/train_and_export.ipynb</code> and served locally with Flask. Stratified CV (up to 5 folds) on each training subsample only; the test set is used only for scoring.</footer>
 
 <script>
 const CONFIG = {{ config | tojson }};
@@ -97,7 +97,7 @@ function setPair(pair) {
   const c = cfg();
   $("pairInfo").textContent = `${c.n_train} training / ${c.n_test} test docs · vocabulary p = ${c.p.toLocaleString()} words`;
   $("showcaseBtn").style.display = c.n_showcase ? "" : "none";
-  $("showcaseBtn").textContent = `Hand-picked: NB right, LR wrong (m = ${c.showcase_m})`;
+  $("showcaseBtn").textContent = "Hand-picked: NB right, LR wrong";
   $("showcaseBtn").title = `Hand-picked held-out posts where NB is right and LR is wrong at m = ${c.showcase_m} (both are right with all the data). Not typical: overall accuracy at m = ${c.showcase_m} slightly favors LR.`;
   $("mSlider").max = c.sizes.length - 1;
   state.mIdx = Math.min(state.mIdx, c.sizes.length - 1);
@@ -114,6 +114,7 @@ function onSlide() {
   $("mLabel").textContent = `m = ${m}` + (state.mIdx === cfg().sizes.length - 1 ? " (full training set)" : "");
   $("mTicks").querySelectorAll("span").forEach((s, i) => s.classList.toggle("on", i === state.mIdx));
   $("evalOut").innerHTML = "";
+  if (m !== cfg().showcase_m) $("showcaseNote").hidden = true;
   drawChart();
   if ($("text").value.trim()) classify();
 }
@@ -129,11 +130,16 @@ async function classify() {
   renderResults(d);
 }
 async function randomPost(showcase = false) {
+  if (showcase) {
+    // Set m before loading, so the showcase post is classified at the size it was selected for.
+    $("mSlider").value = cfg().sizes.indexOf(cfg().showcase_m);
+    onSlide();
+  }
   const d = await (await fetch(`/api/random?pair=${state.pair}${showcase ? "&showcase=1" : ""}`)).json();
   $("text").value = d.text; state.truth = d.label;
   $("truth").innerHTML = `True label: <b>${esc(d.label)}</b> (held-out test post #${d.index})`;
   $("showcaseNote").hidden = !showcase;
-  if (showcase) $("showcaseNote").textContent = `Hand-picked example: NB is right and LR is wrong here. Overall accuracy at m = ${cfg().showcase_m} slightly favors LR.`;
+  if (showcase) $("showcaseNote").textContent = `Hand-picked example, selected at m = ${cfg().showcase_m}: NB is right and LR is wrong here. Overall accuracy at m = ${cfg().showcase_m} slightly favors LR.`;
   classify();
 }
 async function evaluateAll() {
@@ -188,7 +194,7 @@ function drawChart() {
   if (c.crossover) {
     const cx = x(c.crossover), right = cx > W - 260;  // flip the label left when it would run off the chart
     s += `<line x1="${cx}" x2="${cx}" y1="${T}" y2="${H - B}" class="cross"/>` +
-         `<text x="${right ? cx - 6 : cx + 6}" y="${T + 34}" class="tick" text-anchor="${right ? "end" : "start"}">LR stays ahead from m* ≈ ${c.crossover}</text>`;
+         `<text x="${right ? cx - 6 : cx + 6}" y="${T + 34}" class="tick" text-anchor="${right ? "end" : "start"}">Mean curves cross at m* ≈ ${c.crossover}</text>`;
   }
   for (const k of ["svm", "mnb", "lr"]) {
     const cv = c.curves[k];
@@ -196,12 +202,13 @@ function drawChart() {
     const dn = cv.m.map((m, i) => `${x(m)},${y(Math.max(0, cv.err_mean[i] - cv.err_std[i]))}`).reverse();
     if (k !== "svm") s += `<polygon points="${up.concat(dn).join(" ")}" fill="${COLORS[k]}" opacity="0.12"/>`;
     s += `<polyline points="${cv.m.map((m, i) => `${x(m)},${y(cv.err_mean[i])}`).join(" ")}" fill="none" stroke="${COLORS[k]}" stroke-width="${k === "svm" ? 1.5 : 2.5}" ${k === "svm" ? 'stroke-dasharray="5 4"' : ""}/>`;
-    cv.m.forEach((m, i) => s += `<circle cx="${x(m)}" cy="${y(cv.err_mean[i])}" r="${k === "svm" ? 2.5 : 4}" fill="${COLORS[k]}"><title>${NAMES[k]} m=${m}: error ${cv.err_mean[i].toFixed(3)} ± ${cv.err_std[i].toFixed(3)}</title></circle>`);
+    cv.m.forEach((m, i) => s += `<circle cx="${x(m)}" cy="${y(cv.err_mean[i])}" r="${k === "svm" ? 2.5 : 4}" fill="${COLORS[k]}"><title>${NAMES[k]} m=${m}: mean error ${cv.err_mean[i].toFixed(3)} ± ${cv.err_std[i].toFixed(3)} (${i === cv.m.length - 1 ? "single run, all data" : "1 SD over 10 subsamples"})</title></circle>`);
   }
   const m = curM(), i = state.mIdx;
   s += `<line x1="${x(m)}" x2="${x(m)}" y1="${T}" y2="${H - B}" class="now"/>`;
   s += `<text x="${Math.min(x(m) + 6, W - 190)}" y="${H - B - 8}" class="nowlbl">NB ${pct(c.curves.mnb.err_mean[i])} · LR ${pct(c.curves.lr.err_mean[i])} error</text>`;
   s += `<g transform="translate(${W - R - 150},${T + 6})"><line x1="0" x2="18" y1="0" y2="0" stroke="${COLORS.svm}" stroke-dasharray="5 4"/><text x="24" y="4" class="tick">${NAMES.svm} (3rd model)</text></g>`;
+  s += `<text x="${W - R - 150}" y="${T + 26}" class="tick">shaded band: ±1 SD over 10 subsamples</text>`;
   svg.innerHTML = s;
 }
 
