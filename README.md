@@ -122,9 +122,9 @@ hyperparameter setting. Logistic regression is significantly better once there i
 
 ![Learning curves: hyperparameters tuned per subsample](figures/learning_curves.png)
 
-Test error as mean over 10 subsamples per *m*; the shaded bands are ±1 standard deviation over those subsamples
-(not the standard error; the table above uses SE). At *m* = all there is a single run, so its band has zero width.
-The dotted vertical line marks m\*.
+Test error as mean over 10 subsamples per *m*; the shaded bands in this figure are ±1 standard error of the mean
+(sample SD / √10) over those subsamples. (The live demo's chart shows ±1 SD instead and says so.) At *m* = all there
+is a single run, so its band has zero width. The dotted vertical line marks m\*.
 The fixed-hyperparameter version is [`figures/learning_curves_fixed_hp.png`](figures/learning_curves_fixed_hp.png).
 
 | Task | Hyperparameters | First *m* where LR's mean error is lower | m\* (mean curves cross) | First *m* with a significant LR advantage (p < 0.05) |
