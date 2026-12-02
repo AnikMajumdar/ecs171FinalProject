@@ -98,7 +98,7 @@ function setPair(pair) {
   $("pairInfo").textContent = `${c.n_train} training / ${c.n_test} test docs · vocabulary p = ${c.p.toLocaleString()} words`;
   $("showcaseBtn").style.display = c.n_showcase ? "" : "none";
   $("showcaseBtn").textContent = "Hand-picked: NB right, LR wrong";
-  $("showcaseBtn").title = `Hand-picked held-out posts where NB is right and LR is wrong at m = ${c.showcase_m} (both are right with all the data). Not typical: overall accuracy at m = ${c.showcase_m} slightly favors LR.`;
+  $("showcaseBtn").title = `Hand-picked held-out posts, selected at m = ${c.showcase_m}, where NB is right and LR is wrong (both are right with all the data). Not typical: overall accuracy at m = ${c.showcase_m} slightly favors LR.`;
   $("mSlider").max = c.sizes.length - 1;
   state.mIdx = Math.min(state.mIdx, c.sizes.length - 1);
   $("mSlider").value = state.mIdx;

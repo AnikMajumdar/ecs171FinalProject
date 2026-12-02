@@ -188,8 +188,8 @@ runs come from `models/results.json`, which does not record convergence fields.
   significantly different from NB on either pair (smallest p = 0.21). NB's mean error is nominally lower at *m* = 32
   for three variants (counts on easy and hard, and C = 1e4 on easy).
 * **Against LR on counts:** on easy, LR on counts has a higher mean error than NB at *m* = 32–512, and NB is
-  significantly better at *m* = 128–512 (p = 0.015–0.044). With the same C tuning, TF-IDF has lower error than counts
-  at *m* = 512 on both pairs.
+  significantly better at *m* = 128–512 (p = 0.015–0.044). With C tuned per subsample in both cases, TF-IDF has
+  lower error than counts at *m* = 512 on both pairs.
 * **Against near-unregularized LR:** on easy, C = 1e4 is nominally behind NB from *m* = 32 onward, and NB is
   significantly better at *m* = 256 (9 of 10 subsamples, p = 0.006, which survives Bonferroni). On hard, C = 1e4 is
   ahead of NB at every *m* and significantly ahead at *m* = 128–512.
