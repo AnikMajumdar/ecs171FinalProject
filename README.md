@@ -95,32 +95,52 @@ python src/predict.py --pair easy --evaluate
   (a single run at *m* = all; all models get the same subsamples), mean ± standard error of the test error
   and macro-F1. NB and LR are compared as pairs: the number of seeds where LR's error is lower and a
   Wilcoxon signed-rank p-value per *m*.
-* **Crossover m\*:** the smallest *m* after which LR's mean error stays below NB's for every larger *m*
-  ("no crossover" if LR never overtakes NB or is ahead from the smallest *m*). We also report the first
-  *m* where LR is ahead.
+* **Crossover m\*:** the training size where the mean error curves cross: the smallest *m* from which LR's
+  mean error is below NB's at every larger *m* ("no crossover" if LR never overtakes NB or is already ahead at
+  the smallest *m*). It describes the mean curves only and is not a significance threshold. We also report the
+  first *m* where LR's mean error is lower and the first *m* with a significant LR advantage (Wilcoxon p < 0.05).
 
 ## Results
 
+**We find no statistically significant naive Bayes advantage at small training sizes, in either task or either
+hyperparameter setting. Logistic regression is significantly better once there is more data.**
+
+* **Small *m* (≤ 64):** no NB–LR difference is significant (Wilcoxon signed-rank test on 10 paired subsamples;
+  the smallest p is 0.084). At the smallest sizes, *m* = 8 and 16, LR's mean error is nominally *lower* than NB's
+  in all four task and hyperparameter combinations.
+* **Larger *m*:** LR's error is below NB's in 9–10 of 10 subsamples (p ≤ 0.008) at *m* = 512 on the easy pair and at
+  *m* = 128–512 on the hard pair, under both hyperparameter settings.
+* **What m\* means:** m\* is the training size where the mean error curves cross. It is not a significance
+  threshold. NB's nominal lead before m\* appears only at *m* = 64–128, is at most 0.0061 in test error
+  (0.61 percentage points), and is not statistically significant (p ≥ 0.16 at every such *m*).
+
 ![Learning curves: hyperparameters tuned per subsample](figures/learning_curves.png)
 
-Test error as mean ± standard error (shaded bands) over 10 subsamples per *m*. The fixed-hyperparameter
-version is [`figures/learning_curves_fixed_hp.png`](figures/learning_curves_fixed_hp.png).
+Test error as mean ± standard error (shaded bands) over 10 subsamples per *m*; the dotted vertical line marks m\*.
+The fixed-hyperparameter version is [`figures/learning_curves_fixed_hp.png`](figures/learning_curves_fixed_hp.png).
 
-| Task | Hyperparameters | Crossover m\* | First *m* where LR is ahead |
-|---|---|---|---|
-| Easy: hockey vs. space | tuned per subsample | 256 | 8 |
-| Easy: hockey vs. space | fixed (α = 1, C_LR = 10, C_SVM = 1) | 256 | 8 |
-| Hard: IBM PC vs. Mac hardware | tuned per subsample | 128 | 8 |
-| Hard: IBM PC vs. Mac hardware | fixed (α = 1, C_LR = 10, C_SVM = 1) | no crossover (LR ahead from *m* = 8) | 8 |
+| Task | Hyperparameters | First *m* where LR's mean error is lower | m\* (mean curves cross) | First *m* with a significant LR advantage (p < 0.05) |
+|---|---|---|---|---|
+| Easy: hockey vs. space | tuned per subsample | 8 | 256 | 512 |
+| Easy: hockey vs. space | fixed (α = 1, C_LR = 10, C_SVM = 1) | 8 | 256 | 512 |
+| Hard: IBM PC vs. Mac hardware | tuned per subsample | 8 | 128 | 128 |
+| Hard: IBM PC vs. Mac hardware | fixed (α = 1, C_LR = 10, C_SVM = 1) | 8 | none (LR ahead from *m* = 8) | 128 |
 
-**Fixed vs. tuned:** tuning α and C on each subsample instead of fixing them does not change the conclusion:
-under both settings LR wins at least 9 of 10 seeds (Wilcoxon p ≤ 0.008) at *m* = 512 on the easy pair and at
-*m* = 128–512 on the hard pair, no *m* ≤ 64 shows a significant NB–LR difference (p > 0.05), and the one
-crossover that differs between settings (hard pair: none when fixed, 128 when tuned) comes from NB's 0.003 lead
-at *m* = 64, well inside the standard error.
+**Fixed vs. tuned:** tuning α and C on each subsample instead of fixing them does not change the conclusion. Both
+settings have the same significant sizes (easy: 512; hard: 128–512). The one place where m\* differs (hard pair: 128
+when tuned, none when fixed) comes from NB's 0.0032 lead at *m* = 64 in the tuned run (p = 1.0), which is not a
+meaningful difference.
 
-m\* uses the mean error only; the per-*m* win counts and Wilcoxon p-values in `models/results.json` (and in the
-notebook output) show which differences are significant.
+**Interpretation.** This suggests that L2-regularized logistic regression on TF-IDF features closes the
+small-sample gap that Ng & Jordan's analysis of plain logistic regression predicts. Regularization (with C chosen
+by cross-validation) and TF-IDF weighting are plausible reasons, but we did not run an ablation, so this is a
+hypothesis, not a result.
+
+**Caveats.** Each *m* has only 10 paired subsamples (Ng & Jordan averaged over 1000 random splits) and we test two
+newsgroup pairs. The p-values are not corrected for multiple comparisons (7 sizes per setting): the hard-pair result
+at *m* = 128 with tuned hyperparameters (p = 0.0077) would not survive a Bonferroni correction (cutoff 0.0071), while
+the p = 0.0020 results would. *m* = all is a single run, so it has no p-value. Per-*m* win counts and p-values are in
+`models/results.json` and the notebook output.
 
 ## Reference
 
