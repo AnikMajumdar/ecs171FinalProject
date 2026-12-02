@@ -1,0 +1,4 @@
+# Notebook and plotting tools; not needed to run the demo app. Install with requirements.txt.
+-r requirements.txt
+matplotlib==3.9.4
+jupyter

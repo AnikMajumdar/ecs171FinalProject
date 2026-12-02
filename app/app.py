@@ -28,7 +28,8 @@ SAMPLES = {
     for pair, p in BUNDLE["pairs"].items()
 }
 
-app = Flask(__name__)
+# Vercel serves public/** from its CDN; locally Flask serves the same folder at /static.
+app = Flask(__name__, static_folder=str(ROOT / "public" / "static"))
 
 
 def config():

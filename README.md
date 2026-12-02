@@ -24,11 +24,14 @@ as a third comparison model.
 │   └── predict.py                 # command-line inference with the exported models
 ├── app/
 │   ├── app.py                     # Flask web app for the live demo
-│   ├── templates/index.html       # demo page (input → model → output)
-│   └── static/style.css
+│   └── templates/index.html       # demo page (input → model → output)
 ├── models/                        # demo_bundle.joblib + results.json (created by the notebook); ablations.json, vocab_rq3.json (ablations notebook)
 ├── figures/                       # learning_curves.png, learning_curves_fixed_hp.png (created by the notebook); ablation_rq4.png, vocab_rq3.png (ablations notebook); eda_*.png (EDA notebook)
-└── requirements.txt
+├── public/static/style.css        # the same stylesheet, served from Vercel's CDN (app/app.py reads it from here)
+├── requirements.txt               # runtime dependencies (read by Vercel)
+├── requirements-dev.txt           # adds Jupyter and matplotlib for the notebooks
+├── .python-version                # Python 3.12 for Vercel
+└── .vercelignore
 ```
 
 ## Setup
@@ -38,7 +41,8 @@ git clone https://github.com/AnikMajumdar/ecs171FinalProject.git
 cd ecs171FinalProject
 python3 -m venv .venv              # Windows: python -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
+pip install -r requirements.txt                   # demo app only
+pip install -r requirements.txt -r requirements-dev.txt   # also needed to run the notebooks (adds Jupyter, matplotlib)
 ```
 
 Requires Python 3.9–3.12 (the pinned numpy/scipy have no Python 3.13 builds). Tested with Python 3.9.6. The package versions are pinned so the trained models in `models/` load exactly as saved.
