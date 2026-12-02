@@ -16,17 +16,18 @@ as a third comparison model.
 
 ```
 ├── notebooks/
-│   ├── train_and_export.ipynb   # tuning, learning curves, crossover m*, model export
-│   └── ablations.ipynb          # RQ4 representation/regularization and RQ3 vocabulary-size ablations
+│   ├── 01_eda_20newsgroups.ipynb  # exploratory data analysis: class balance, length, vocabulary, pair overlap, word dependence
+│   ├── train_and_export.ipynb     # tuning, learning curves, crossover m*, model export
+│   └── ablations.ipynb            # RQ4 representation/regularization and RQ3 vocabulary-size ablations
 ├── src/
-│   ├── nbvslr.py                # shared code: data loading, features, models, CV, learning curves, inference, ablations
-│   └── predict.py               # command-line inference with the exported models
+│   ├── nbvslr.py                  # shared code: data loading, features, models, CV, learning curves, inference, ablations
+│   └── predict.py                 # command-line inference with the exported models
 ├── app/
-│   ├── app.py                   # Flask web app for the live demo
-│   ├── templates/index.html     # demo page (input → model → output)
+│   ├── app.py                     # Flask web app for the live demo
+│   ├── templates/index.html       # demo page (input → model → output)
 │   └── static/style.css
-├── models/                      # demo_bundle.joblib + results.json (created by the notebook); ablations.json, vocab_rq3.json (ablations notebook)
-├── figures/                     # learning_curves.png, learning_curves_fixed_hp.png (created by the notebook); ablation_rq4.png, vocab_rq3.png (ablations notebook)
+├── models/                        # demo_bundle.joblib + results.json (created by the notebook); ablations.json, vocab_rq3.json (ablations notebook)
+├── figures/                       # learning_curves.png, learning_curves_fixed_hp.png (created by the notebook); ablation_rq4.png, vocab_rq3.png (ablations notebook); eda_*.png (EDA notebook)
 └── requirements.txt
 ```
 
@@ -40,10 +41,14 @@ source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-Tested with Python 3.9.6. The package versions are pinned so the trained models in `models/` load exactly as saved.
+Requires Python 3.9–3.12 (the pinned numpy/scipy have no Python 3.13 builds). Tested with Python 3.9.6. The package versions are pinned so the trained models in `models/` load exactly as saved.
 
 ## Reproduce the results
 
+0. Explore the data (not needed for the steps below): open `notebooks/01_eda_20newsgroups.ipynb` in Jupyter or VS Code
+   with the `.venv` kernel (see step 1) and run all cells (well under a minute). It covers class balance, document
+   length, vocabulary and Zipf's law, the vocabulary overlap of the two tasks, and within-class word correlation, each
+   with a short interpretation, and saves `figures/eda_*.png`.
 1. Open `notebooks/train_and_export.ipynb` in Jupyter (`jupyter notebook`) or VS Code, select the `.venv`
    interpreter as the kernel, and run all cells (about 1–3 minutes).
    The first run downloads 20 Newsgroups (~14 MB) through scikit-learn.
