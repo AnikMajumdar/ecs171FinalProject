@@ -8,7 +8,7 @@ Ng & Jordan (2002) showed that naive Bayes (generative) approaches its asymptoti
 O(log p) training examples, while logistic regression (discriminative) needs O(p) examples but reaches
 a lower asymptotic error. So naive Bayes should win with little data and logistic regression should win with more.
 Their experiments used small, low-dimensional UCI datasets. **We test the claim on high-dimensional text**
-(20 Newsgroups, p in the thousands to tens of thousands) using the modern versions of both models:
+(20 Newsgroups, p = 9,623 for hockey vs. space and 4,757 for IBM PC vs. Mac hardware) using the modern versions of both models:
 multinomial naive Bayes on word counts and L2-regularized logistic regression on TF-IDF, with a linear SVM
 as a third comparison model.
 
@@ -116,7 +116,9 @@ hyperparameter setting. Logistic regression is significantly better once there i
 
 ![Learning curves: hyperparameters tuned per subsample](figures/learning_curves.png)
 
-Test error as mean ± standard error (shaded bands) over 10 subsamples per *m*; the dotted vertical line marks m\*.
+Test error as mean over 10 subsamples per *m*; the shaded bands are ±1 standard deviation over those subsamples
+(not the standard error; the table above uses SE). At *m* = all there is a single run, so its band has zero width.
+The dotted vertical line marks m\*.
 The fixed-hyperparameter version is [`figures/learning_curves_fixed_hp.png`](figures/learning_curves_fixed_hp.png).
 
 | Task | Hyperparameters | First *m* where LR's mean error is lower | m\* (mean curves cross) | First *m* with a significant LR advantage (p < 0.05) |
