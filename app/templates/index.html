@@ -61,7 +61,7 @@
       <label>5. Learning curve: test error vs. training size (mean over 10 stratified subsamples; shaded band = ±1 SD over 10 subsamples)</label>
       <button id="evalBtn" class="secondary">Evaluate these models on the full test set</button>
     </div>
-    <div class="chartwrap"><svg id="chart" viewBox="0 0 900 320" preserveAspectRatio="xMidYMid meet"></svg></div>
+    <div class="chartwrap"><svg id="chart" viewBox="0 0 900 350" preserveAspectRatio="xMidYMid meet"></svg></div>
     <div id="evalOut" class="evalout"></div>
   </section>
 </main>
@@ -178,7 +178,8 @@ function renderResults(d) {
 // ---------- learning-curve chart (plain SVG, works offline)
 function drawChart() {
   const c = cfg(), svg = $("chart");
-  const W = 900, H = 320, L = 60, R = 20, T = 15, B = 45;
+  const W = 900, H = 320, L = 60, R = 20, T = 15, B = 45, LEG = 30;  // LEG: legend strip below the x-axis label
+  svg.setAttribute("viewBox", `0 0 ${W} ${H + LEG}`);
   const ms = c.curves.mnb.m;
   let ymax = 0;
   for (const k in c.curves) c.curves[k].err_mean.forEach((e, i) => ymax = Math.max(ymax, e + c.curves[k].err_std[i]));
@@ -207,8 +208,8 @@ function drawChart() {
   const m = curM(), i = state.mIdx;
   s += `<line x1="${x(m)}" x2="${x(m)}" y1="${T}" y2="${H - B}" class="now"/>`;
   s += `<text x="${Math.min(x(m) + 6, W - 190)}" y="${H - B - 8}" class="nowlbl">NB ${pct(c.curves.mnb.err_mean[i])} · LR ${pct(c.curves.lr.err_mean[i])} error</text>`;
-  s += `<g transform="translate(${W - R - 150},${T + 6})"><line x1="0" x2="18" y1="0" y2="0" stroke="${COLORS.svm}" stroke-dasharray="5 4"/><text x="24" y="4" class="tick">${NAMES.svm} (3rd model)</text></g>`;
-  s += `<text x="${W - R - 150}" y="${T + 26}" class="tick">shaded band: ±1 SD over 10 subsamples</text>`;
+  s += `<g transform="translate(${L},${H + LEG / 2})"><line x1="0" x2="18" y1="0" y2="0" stroke="${COLORS.svm}" stroke-width="1.5" stroke-dasharray="5 4"/><text x="24" y="4" class="tick">${NAMES.svm} (3rd model)</text>` +
+       `<rect x="200" y="-5" width="18" height="10" fill="var(--muted)" opacity="0.3"/><text x="224" y="4" class="tick">shaded band: ±1 SD over 10 subsamples</text></g>`;
   svg.innerHTML = s;
 }
 
