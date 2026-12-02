@@ -83,7 +83,7 @@ def random_post():
     p = BUNDLE["pairs"][pair]
     pool = SAMPLES[pair]
     if src.get("showcase") and p.get("showcase"):
-        pool = p["showcase"]  # posts where NB is right and LR wrong at small m (see the notebook)
+        pool = p["showcase"]  # hand-picked: NB right and LR wrong at showcase_m (see the notebook)
     i = random.choice(pool)
     return jsonify(text=p["test_text"][i].strip(), label=p["short"][p["test_y"][i]], index=i)
 

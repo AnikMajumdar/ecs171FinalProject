@@ -40,10 +40,11 @@
       <textarea id="text" placeholder="Paste or type a newsgroup-style post, or load a held-out test post…"></textarea>
       <div class="row">
         <button id="randomBtn" class="secondary">Random test post</button>
-        <button id="showcaseBtn" class="secondary" title="A held-out post where NB is right and LR is wrong at small m, and both are right with all the data">Showcase post</button>
+        <button id="showcaseBtn" class="secondary">Hand-picked: NB right, LR wrong</button>
         <button id="classifyBtn">Classify</button>
         <span id="truth" class="truth"></span>
       </div>
+      <div class="hint" id="showcaseNote" hidden></div>
       <div class="row examples" id="examples"></div>
     </section>
 
@@ -83,6 +84,7 @@ const pct = x => (100 * x).toFixed(1) + "%";
 const esc = s => s.replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 const cfg = () => CONFIG[state.pair];
 const curM = () => cfg().sizes[state.mIdx];
+const clearTruth = () => { state.truth = null; $("truth").textContent = ""; $("showcaseNote").hidden = true; };
 
 // ---------- controls
 function buildPairSeg() {
@@ -91,18 +93,19 @@ function buildPairSeg() {
   $("pairSeg").querySelectorAll("button").forEach(b => b.onclick = () => setPair(b.dataset.pair));
 }
 function setPair(pair) {
-  state.pair = pair; state.truth = null; $("truth").textContent = "";
+  state.pair = pair; clearTruth();
   const c = cfg();
   $("pairInfo").textContent = `${c.n_train} training / ${c.n_test} test docs · vocabulary p = ${c.p.toLocaleString()} words`;
   $("showcaseBtn").style.display = c.n_showcase ? "" : "none";
-  $("showcaseBtn").textContent = `Showcase post (NB wins at m = ${c.showcase_m})`;
+  $("showcaseBtn").textContent = `Hand-picked: NB right, LR wrong (m = ${c.showcase_m})`;
+  $("showcaseBtn").title = `Hand-picked held-out posts where NB is right and LR is wrong at m = ${c.showcase_m} (both are right with all the data). Not typical: overall accuracy at m = ${c.showcase_m} slightly favors LR.`;
   $("mSlider").max = c.sizes.length - 1;
   state.mIdx = Math.min(state.mIdx, c.sizes.length - 1);
   $("mSlider").value = state.mIdx;
   $("mTicks").innerHTML = c.sizes.map((s, i) => `<span data-i="${i}">${i === c.sizes.length - 1 ? s + " (all)" : s}</span>`).join("");
   $("mTicks").querySelectorAll("span").forEach(s => s.onclick = () => { $("mSlider").value = s.dataset.i; onSlide(); });
   $("examples").innerHTML = "Try: " + EXAMPLES[pair].map(e => `<button class="chip">${esc(e)}</button>`).join("");
-  $("examples").querySelectorAll(".chip").forEach(b => b.onclick = () => { $("text").value = b.textContent; state.truth = null; $("truth").textContent = ""; classify(); });
+  $("examples").querySelectorAll(".chip").forEach(b => b.onclick = () => { $("text").value = b.textContent; clearTruth(); classify(); });
   buildPairSeg(); onSlide();
 }
 function onSlide() {
@@ -129,6 +132,8 @@ async function randomPost(showcase = false) {
   const d = await (await fetch(`/api/random?pair=${state.pair}${showcase ? "&showcase=1" : ""}`)).json();
   $("text").value = d.text; state.truth = d.label;
   $("truth").innerHTML = `True label: <b>${esc(d.label)}</b> (held-out test post #${d.index})`;
+  $("showcaseNote").hidden = !showcase;
+  if (showcase) $("showcaseNote").textContent = `Hand-picked example: NB is right and LR is wrong here. Overall accuracy at m = ${cfg().showcase_m} slightly favors LR.`;
   classify();
 }
 async function evaluateAll() {
@@ -205,7 +210,7 @@ $("randomBtn").onclick = () => randomPost(false);
 $("showcaseBtn").onclick = () => randomPost(true);
 $("classifyBtn").onclick = () => { classify(); };
 $("evalBtn").onclick = evaluateAll;
-$("text").addEventListener("input", () => { state.truth = null; $("truth").textContent = ""; });
+$("text").addEventListener("input", clearTruth);
 setPair("easy");
 </script>
 </body>

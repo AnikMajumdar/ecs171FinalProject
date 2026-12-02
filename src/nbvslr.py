@@ -246,8 +246,9 @@ def evaluate(bundle, pair, m):
 
 
 def find_showcase(pair_bundle, m_small, limit=15):
-    """Held-out posts that illustrate the paper's claim for the live demo: at a small training
-    size NB is right and LR is wrong, and with the full training set both are right.
+    """Hand-picked held-out posts for the live demo: at a small training size NB is right and
+    LR is wrong, and with the full training set both are right. These are cherry-picked
+    counterexamples, not typical behavior.
     Uses only readable posts (150-1500 characters). Returns test-set indices, best examples first."""
     p = pair_bundle
     text, y = p["test_text"], np.asarray(p["test_y"])
